@@ -314,12 +314,26 @@
         return window.HDR_FACE_MODEL_URL || '';
     }
 
-    window.__hdrFaceModelsPromise = window.__hdrFaceModelsPromise || (function() {
-        var base = modelBase();
-        return faceapi.nets.ssdMobilenetv1.loadFromUri(base)
-            .then(function() { return faceapi.nets.faceLandmark68Net.loadFromUri(base); })
-            .then(function() { return faceapi.nets.faceRecognitionNet.loadFromUri(base); });
-    })();
+    function ensureFaceModels() {
+        if (window.__hdrFaceModelsPromise) return window.__hdrFaceModelsPromise;
+        window.__hdrFaceModelsPromise = new Promise(function(resolve, reject) {
+            var tries = 0;
+            function waitApi() {
+                if (typeof faceapi !== 'undefined' && faceapi.nets) return resolve();
+                if (++tries > 80) return reject(new Error('faceapi-missing'));
+                setTimeout(waitApi, 50);
+            }
+            waitApi();
+        }).then(function() {
+            var base = modelBase();
+            return faceapi.nets.ssdMobilenetv1.loadFromUri(base)
+                .then(function() { return faceapi.nets.faceLandmark68Net.loadFromUri(base); })
+                .then(function() { return faceapi.nets.faceRecognitionNet.loadFromUri(base); });
+        });
+        return window.__hdrFaceModelsPromise;
+    }
+    // Sahifa ochilganda fonda yuklash (kamera bosilishini kutmasdan)
+    try { ensureFaceModels(); } catch (e) {}
 
     function setStatus(el, text, isError) {
         if (!el) return;
@@ -449,29 +463,59 @@
         }
 
         function startCam() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                return Promise.reject(Object.assign(new Error('no-mediaDevices'), { name: 'NotSupportedError' }));
+            }
+            if (typeof window.isSecureContext !== 'undefined' && !window.isSecureContext) {
+                return Promise.reject(Object.assign(new Error('insecure'), { name: 'SecurityError' }));
+            }
             stopStream();
             applyMirror();
-            var constraints = {
-                video: {
-                    facingMode: { ideal: facingMode },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                },
-                audio: false
-            };
-            return navigator.mediaDevices.getUserMedia(constraints)
+            // Eng sodda so‘rov — brauzer ruxsat dialogini ishonchli ochadi
+            return navigator.mediaDevices.getUserMedia({ video: true, audio: false })
                 .catch(function() {
-                    // Ba'zi qurilmalarda ideal ishlamasligi mumkin — oddiy facingMode
                     return navigator.mediaDevices.getUserMedia({
                         video: { facingMode: facingMode },
                         audio: false
                     });
                 })
+                .catch(function() {
+                    return navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: facingMode } },
+                        audio: false
+                    });
+                })
                 .then(function(stream) {
                     video.srcObject = stream;
-                    streamReady = true;
-                    applyMirror();
+                    return video.play().catch(function() { return null; }).then(function() {
+                        streamReady = true;
+                        applyMirror();
+                    });
                 });
+        }
+
+        function cameraErrorMessage(err) {
+            var name = (err && err.name) || '';
+            var msg = (err && err.message) || '';
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+                return 'Kamera ruxsati rad etildi. Brauzer manzil qatori yonidagi qulf → Kamera → Ruxsat.';
+            }
+            if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+                return 'Kamera topilmadi. Qurilmada kamera borligini tekshiring.';
+            }
+            if (name === 'NotReadableError' || name === 'TrackStartError') {
+                return 'Kamera band. Boshqa ilovani yoping va qayta urinib ko‘ring.';
+            }
+            if (name === 'SecurityError' || msg === 'insecure') {
+                return 'Kamera uchun HTTPS kerak. https://hr.alfapos.uz orqali kiring.';
+            }
+            if (name === 'NotSupportedError' || msg === 'no-mediaDevices') {
+                return 'Bu brauzer kamerani qo‘llab-quvvatlamaydi.';
+            }
+            if (msg === 'faceapi-missing' || msg.indexOf('fetch') !== -1) {
+                return 'Yuz modellari yuklanmadi. Internetni tekshirib sahifani yangilang.';
+            }
+            return 'Kamera ochilmadi' + (name ? ' (' + name + ')' : '') + '. Ruxsatni tekshiring.';
         }
 
         function resetModalUi() {
@@ -615,32 +659,22 @@
 
         openBtn.addEventListener('click', function() {
             openModal();
-            setProg(progressEl, 'Joylashuv (GPS) ruxsati so‘ralmoqda…');
-            setBusy(true, 'GPS ruxsati…');
-            requestGpsPermission()
-                .then(function(gps) {
-                    if (!gps.ok) {
-                        setBusy(false);
-                        setProg(progressEl, gps.message, true);
-                        setCaptureReady(false, 'GPS kerak');
-                        return Promise.reject(new Error('gps'));
-                    }
+            // Muhim: getUserMedia darhol chaqiladi — GPS/model kutish brauzer ruxsatini buzadi.
+            setBusy(true, 'Kamera ochilmoqda…');
+            setProg(progressEl, 'Kamera ruxsati so‘ralmoqda…');
+            setCaptureReady(false, 'Kamera ochilmoqda…');
+
+            var camPromise = startCam();
+            var modelsPromise = ensureFaceModels()
+                .then(function() { return warmUpModels(); })
+                .then(function() { modelsReady = true; });
+
+            camPromise
+                .then(function() {
                     setBusy(true, 'Yuz modellari yuklanmoqda…');
-                    setProg(progressEl, 'Modellar yuklanmoqda…');
+                    setProg(progressEl, 'Kamera ochildi. Modellar yuklanmoqda…');
                     setCaptureReady(false, 'Modellar yuklanmoqda…');
-                    return window.__hdrFaceModelsPromise;
-                })
-                .then(function() {
-                    setBusy(true, 'Model isitilmoqda…');
-                    setProg(progressEl, 'Model tayyorlanmoqda…');
-                    return warmUpModels();
-                })
-                .then(function() {
-                    modelsReady = true;
-                    setBusy(true, 'Kamera ochilmoqda…');
-                    setProg(progressEl, 'Kamera ruxsati so‘ralmoqda…');
-                    setCaptureReady(false, 'Kamera ochilmoqda…');
-                    return startCam();
+                    return modelsPromise;
                 })
                 .then(function() {
                     setBusy(false);
@@ -648,12 +682,8 @@
                     setProg(progressEl, 'Tayyor. «Suratga olish» ni bosing.');
                 })
                 .catch(function(err) {
-                    if (err && err.message === 'gps') return;
                     setBusy(false);
-                    var msg = 'Kamera ochilmadi. HTTPS yoki ruxsatni tekshiring.';
-                    if (err && err.name === 'NotAllowedError') msg = 'Kamera ruxsati rad etildi.';
-                    else if (err && String(err.message || '').indexOf('fetch') !== -1) msg = 'Modellar yuklanmadi.';
-                    setProg(progressEl, msg, true);
+                    setProg(progressEl, cameraErrorMessage(err), true);
                     setCaptureReady(false, 'Qayta urinib ko‘ring');
                 });
         });
@@ -675,7 +705,7 @@
             if (flipBtn) flipBtn.disabled = true;
 
             var frame = grabFrame();
-            window.__hdrFaceModelsPromise
+            ensureFaceModels()
                 .then(function() {
                     return detectFace(frame);
                 })
@@ -732,11 +762,11 @@
 
     function initRegister(root, video, videoWrap, progressEl, statusEl, btn, postUrl, csrf) {
         if (videoWrap) videoWrap.style.display = 'block';
-        window.__hdrFaceModelsPromise
+        ensureFaceModels()
             .then(function() {
                 setProg(progressEl, 'Kamera ochilmoqda…');
                 return navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+                    video: true,
                     audio: false
                 });
             })
@@ -751,7 +781,7 @@
 
         btn.addEventListener('click', function() {
             setStatus(statusEl, 'Tekshirilmoqda…');
-            window.__hdrFaceModelsPromise
+            ensureFaceModels()
                 .then(function() {
                     return faceapi.detectSingleFace(video, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 }))
                         .withFaceLandmarks()
