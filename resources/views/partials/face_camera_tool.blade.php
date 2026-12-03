@@ -431,22 +431,14 @@
         }
 
         function detectFace(input) {
-            return faceapi.detectSingleFace(input, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 }))
-                .withFaceLandmarks()
-                .withFaceDescriptor();
-        }
-
-        function warmUpModels() {
-            // Birinchi detect sekin — tayyor bo‘lish uchun kichik canvasda isitish
-            var c = document.createElement('canvas');
-            c.width = 160;
-            c.height = 160;
-            var ctx = c.getContext('2d');
-            if (ctx) {
-                ctx.fillStyle = '#334155';
-                ctx.fillRect(0, 0, 160, 160);
+            if (typeof faceapi === 'undefined' || !faceapi.detectSingleFace) {
+                return Promise.reject(new Error('faceapi-missing'));
             }
-            return detectFace(c).catch(function() { return null; });
+            var task = faceapi.detectSingleFace(input, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.45 }));
+            if (!task || typeof task.withFaceLandmarks !== 'function') {
+                return Promise.reject(new Error('faceapi-missing'));
+            }
+            return Promise.resolve(task.withFaceLandmarks().withFaceDescriptor());
         }
 
         function stopStream() {
@@ -659,22 +651,19 @@
 
         openBtn.addEventListener('click', function() {
             openModal();
-            // Muhim: getUserMedia darhol chaqiladi — GPS/model kutish brauzer ruxsatini buzadi.
+            // Muhim: getUserMedia darhol — keyin modellar (alohida xato).
             setBusy(true, 'Kamera ochilmoqda…');
             setProg(progressEl, 'Kamera ruxsati so‘ralmoqda…');
             setCaptureReady(false, 'Kamera ochilmoqda…');
 
-            var camPromise = startCam();
-            var modelsPromise = ensureFaceModels()
-                .then(function() { return warmUpModels(); })
-                .then(function() { modelsReady = true; });
-
-            camPromise
+            startCam()
                 .then(function() {
                     setBusy(true, 'Yuz modellari yuklanmoqda…');
                     setProg(progressEl, 'Kamera ochildi. Modellar yuklanmoqda…');
                     setCaptureReady(false, 'Modellar yuklanmoqda…');
-                    return modelsPromise;
+                    return ensureFaceModels().then(function() {
+                        modelsReady = true;
+                    });
                 })
                 .then(function() {
                     setBusy(false);
@@ -683,6 +672,19 @@
                 })
                 .catch(function(err) {
                     setBusy(false);
+                    if (streamReady) {
+                        // Kamera ochiq — bu kamera emas, model xatosi (ilgari TypeError shu yerda chiqardi)
+                        window.__hdrFaceModelsPromise = null; // qayta urinish uchun
+                        setProg(
+                            progressEl,
+                            'Kamera ochildi, lekin yuz modellari yuklanmadi. «Suratga olish»ni yana bosing.',
+                            true
+                        );
+                        // Capture bosilganda ensureFaceModels qayta urinadi
+                        modelsReady = false;
+                        setCaptureReady(true, 'Suratga olish');
+                        return;
+                    }
                     setProg(progressEl, cameraErrorMessage(err), true);
                     setCaptureReady(false, 'Qayta urinib ko‘ring');
                 });
@@ -694,19 +696,18 @@
                 setProg(progressEl, 'Kamera tayyor emas.', true);
                 return;
             }
-            if (!modelsReady) {
-                setProg(progressEl, 'Modellar hali yuklanmoqda. Kuting…', true);
-                return;
-            }
             capturing = true;
             setCaptureReady(false, 'Tahlil qilinmoqda…');
-            setBusy(true, 'Surat olindi — yuz aniqlanmoqda…');
-            setProg(progressEl, 'Yuz aniqlanmoqda…');
+            setBusy(true, modelsReady ? 'Surat olindi — yuz aniqlanmoqda…' : 'Modellar yuklanmoqda…');
+            setProg(progressEl, modelsReady ? 'Yuz aniqlanmoqda…' : 'Modellar yuklanmoqda, keyin yuz aniqlanadi…');
             if (flipBtn) flipBtn.disabled = true;
 
             var frame = grabFrame();
             ensureFaceModels()
                 .then(function() {
+                    modelsReady = true;
+                    setBusy(true, 'Surat olindi — yuz aniqlanmoqda…');
+                    setProg(progressEl, 'Yuz aniqlanmoqda…');
                     return detectFace(frame);
                 })
                 .then(function(det) {
