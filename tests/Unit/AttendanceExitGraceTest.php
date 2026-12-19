@@ -85,7 +85,7 @@ class AttendanceExitGraceTest extends TestCase
             75000.0,
             10
         );
-        $expected = (540 / 60.0) * 50000.0 + (11 / 60.0) * 75000.0;
+        $expected = ((540 + 11) / 60.0) * 50000.0;
         $this->assertEqualsWithDelta($expected, $salary, 0.001);
     }
 }

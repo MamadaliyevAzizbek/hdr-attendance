@@ -74,6 +74,7 @@ class FaceAttendanceService
         }
 
         $eventTime = $eventTime ?? Carbon::now();
+        app(AutoExitAtWorkEndService::class)->closeEmployeeIfDue($employee, $eventTime);
 
         $last = AttendanceLog::query()
             ->where('employee_id', $employee->id)

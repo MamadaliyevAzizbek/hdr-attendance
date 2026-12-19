@@ -11,6 +11,8 @@ class AttendanceController extends Controller
 {
     public function index(Request $request)
     {
+        app(\App\Services\AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $query = AttendanceLog::with('employee')->orderBy('event_time', 'desc');
 
         if ($request->filled('employee_id')) {
@@ -39,6 +41,8 @@ class AttendanceController extends Controller
 
     public function today()
     {
+        app(\App\Services\AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $today = Carbon::today();
         $logs = AttendanceLog::with('employee')
             ->whereDate('event_time', $today)

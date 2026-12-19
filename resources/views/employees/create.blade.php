@@ -43,11 +43,6 @@
             </div>
         </div>
 
-        <div class="form-group" id="second-visit-rate-group">
-            <label>Qimmat stavka (so'm)</label>
-            <input type="text" name="second_visit_hourly_rate" class="input-sum" data-format-sum value="{{ old('second_visit_hourly_rate') ? number_format((float) str_replace(' ', '', old('second_visit_hourly_rate')), 0, '', ' ') : '' }}" placeholder="Ish tugagach" inputmode="numeric" autocomplete="off">
-        </div>
-
         <div class="emp-form-divider"></div>
 
         @include('partials.face_photo_field', ['required' => true, 'compact' => true])
@@ -101,11 +96,9 @@
 (function() {
     var pay = document.getElementById('pay-type');
     var hourly = document.getElementById('hourly-rate-group');
-    var premium = document.getElementById('second-visit-rate-group');
     function sync() {
         var isHourly = pay && pay.value === 'hourly';
         if (hourly) hourly.style.display = isHourly ? '' : 'none';
-        if (premium) premium.style.display = isHourly ? '' : 'none';
     }
     if (pay) {
         pay.addEventListener('change', sync);

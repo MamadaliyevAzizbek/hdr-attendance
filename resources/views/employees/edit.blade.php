@@ -40,11 +40,6 @@
             <input type="text" name="hourly_rate" class="input-sum" data-format-sum value="{{ old('hourly_rate', $employee->hourly_rate ? number_format($employee->hourly_rate, 0, '', ' ') : '') }}" placeholder="1 111 111" inputmode="numeric" autocomplete="off">
         </div>
         <div class="form-group">
-            <label>Ish tugagandan keyin (qimmat) soatbay narx (so'm)</label>
-            <input type="text" name="second_visit_hourly_rate" class="input-sum" data-format-sum value="{{ old('second_visit_hourly_rate', $employee->second_visit_hourly_rate ? number_format($employee->second_visit_hourly_rate, 0, '', ' ') : '') }}" placeholder="Jadvaldagi tugash vaqtidan keyin kirishlar" inputmode="numeric" autocomplete="off">
-            <p style="color: var(--muted); font-size: 0.85rem; margin-top: 4px;">Kiritilsa: ish tugagach <strong>birinchi 10 daqiqa</strong> (tushlikdan keyingi haqiqiy ish) hali ham oddiy stavkada; <strong>10 dan ortiq</strong> bo‘lsa, tugashdan keyingi <strong>barcha</strong> daqiqalar (shu 10 daqiqa ham) shu qimmat narxda hisoblanadi.</p>
-        </div>
-        <div class="form-group">
             <label>Ish jadvali</label>
             <select name="work_schedule_id">
                 <option value="">— Tanlang —</option>

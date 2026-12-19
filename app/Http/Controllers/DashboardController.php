@@ -15,6 +15,8 @@ class DashboardController extends Controller
 {
     public function index()
     {
+        app(\App\Services\AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $today = Carbon::today();
         $totalEmployees = Employee::active()->count();
 
@@ -48,6 +50,8 @@ class DashboardController extends Controller
      */
     public function todayAttendanceTbody()
     {
+        app(\App\Services\AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $today = Carbon::today();
         $result = $this->buildTodayTable($today);
 
@@ -155,7 +159,7 @@ class DashboardController extends Controller
                 }
 
                 // Kechikish va qo'shimcha ish: faqat birinchi sessiya, ish tugashidan oldin kirgan bo'lsa.
-                // Keyingi kirishlar yoki ish tugashidan keyin kirish — jarimalar va qimmat narx alohida qoida bo'yicha.
+                // Keyingi kirishlar yoki ish tugashidan keyin kirish — kechikish yozilmaydi.
                 $isAfterSchedule = $entryTime->gte($workEnd);
                 $isSecondOrLaterVisit = $visitIndex >= 2;
                 $lateMinutes = 0;
@@ -167,8 +171,10 @@ class DashboardController extends Controller
                 }
 
                 $grace = AttendanceLate::graceMinutes($employee);
-                // Chiqmagan sessiya: hozirgi vaqt bo‘yicha (kechirim / qimmat stavka).
                 $effectiveExit = $exitTime ?? Carbon::now($entryTime->getTimezone());
+                if ($exitTime === null && $entryTime->lt($workEnd) && $effectiveExit->gt($workEnd)) {
+                    $effectiveExit = $workEnd->copy();
+                }
                 $overtimeMinutes = 0;
                 if (!$isSecondOrLaterVisit && !$isAfterSchedule) {
                     $overtimeMinutes = AttendanceLate::overtimeMinutesAfterWorkEnd($effectiveExit, $workEnd, $employee);
@@ -188,8 +194,7 @@ class DashboardController extends Controller
                 $rowSalary = 0.0;
                 if ($employee->pay_type === 'hourly' && $employee->hourly_rate && $workedMinutes > 0) {
                     $h = (float) $employee->hourly_rate;
-                    $secondRate = $employee->second_visit_hourly_rate ? (float) $employee->second_visit_hourly_rate : null;
-                    $rowSalary = AttendancePayableTime::hourlyRowSalaryFromSplit($split, $h, $secondRate, $grace);
+                    $rowSalary = AttendancePayableTime::hourlyRowSalaryFromSplit($split, $h, null, $grace);
                 }
 
                 $sessionSummary = AttendanceSessionSummary::where('employee_id', $employee->id)
@@ -202,9 +207,8 @@ class DashboardController extends Controller
                         $workedMinutes = $split['base_minutes'] + $split['after_end_minutes'];
                         if ($employee->pay_type === 'hourly' && $employee->hourly_rate) {
                             $h = (float) $employee->hourly_rate;
-                            $secondRate = $employee->second_visit_hourly_rate ? (float) $employee->second_visit_hourly_rate : null;
                             $rowSalary = $workedMinutes > 0
-                                ? AttendancePayableTime::hourlyRowSalaryFromSplit($split, $h, $secondRate, $grace)
+                                ? AttendancePayableTime::hourlyRowSalaryFromSplit($split, $h, null, $grace)
                                 : 0.0;
                         } else {
                             $rowSalary = (float) $sessionSummary->row_salary;
@@ -331,7 +335,7 @@ class DashboardController extends Controller
 
     /**
      * Bugungi kun uchun barcha soatbay hodimlarning maosh yig'indisi.
-     * Jadval tugashidan keyingi ishlagan vaqt qimmat stavkada (kiritilgan bo'lsa), avvalgisi oddiy.
+     * Barcha ishlagan daqiqalar oddiy soatbay stavkada hisoblanadi.
      */
     protected function calculateTodayTotalSalary(Carbon $today): float
     {
@@ -379,8 +383,6 @@ class DashboardController extends Controller
             if ($empLogs->isEmpty()) {
                 continue;
             }
-
-            $secondRate = $employee->second_visit_hourly_rate ? (float) $employee->second_visit_hourly_rate : null;
 
             $sessions = [];
             $current = null;
@@ -443,7 +445,7 @@ class DashboardController extends Controller
                 $total += AttendancePayableTime::hourlyRowSalaryFromSplit(
                     $split,
                     $h,
-                    $secondRate,
+                    null,
                     AttendanceLate::graceMinutes($employee)
                 );
             }

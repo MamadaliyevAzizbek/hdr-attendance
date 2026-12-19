@@ -74,7 +74,7 @@ class AttendanceLate
 
     /**
      * Bazaga yoziladigan chiqish: ish tugashidan keyin lekin grace ichida bo'lsa — ish tugashi.
-     * Masalan 18:07 da chiqsa → 18:00. 18:11 da → 18:11 (qimmat stavka).
+     * Masalan 18:07 da chiqsa → 18:00. 18:11 da → 18:11.
      */
     public static function storedExitTime(Employee $employee, Carbon $actual): Carbon
     {
@@ -108,7 +108,7 @@ class AttendanceLate
 
     /**
      * Qo'shimcha ish daqiqalari: grace ichida 0; undan oshsa ish tugashidan to'liq (grace ham ichida).
-     * Masalan grace=10, 18:11 → 11 daqiqa (hammasi qimmat stavka).
+     * Masalan grace=10, 18:11 → 11 daqiqa.
      */
     public static function overtimeMinutesAfterWorkEnd(
         Carbon $exitTime,

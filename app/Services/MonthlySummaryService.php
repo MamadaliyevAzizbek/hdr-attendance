@@ -19,6 +19,8 @@ class MonthlySummaryService
      */
     public function calculateForEmployee(Employee $employee, int $year, int $month): MonthlySummary
     {
+        app(AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         // Oy bo'yicha yozuvlarni whereYear/whereMonth bilan olamiz (vaqt zona muammosiz)
         $logs = AttendanceLog::where('employee_id', $employee->id)
             ->whereYear('event_time', $year)
@@ -78,7 +80,7 @@ class MonthlySummaryService
             }
         }
 
-        $secondVisitRate = $employee->second_visit_hourly_rate ? (float) $employee->second_visit_hourly_rate : null;
+        $secondVisitRate = null;
 
         $visitIndexByDay = [];
         foreach ($pairs as $pair) {
@@ -91,7 +93,7 @@ class MonthlySummaryService
                 $dayWorkEnd->addDay();
             }
 
-            // Maosh: jadval tugashigacha oddiy stavka, undan keyin qimmat stavka (abed har ikkala qismdan chiqadi)
+            // Maosh: barcha ishlagan daqiqalar oddiy soatbay stavkada.
             $split = AttendancePayableTime::splitPayableByWorkEnd($in, $out, $dayWorkEnd, $lunchStart, $lunchEnd);
             $workedMinutes = $split['base_minutes'] + $split['after_end_minutes'];
             $totalMinutesWorked += $workedMinutes;
@@ -132,10 +134,8 @@ class MonthlySummaryService
         $calculatedSalary = null;
         if ($employee->pay_type === 'hourly' && $employee->hourly_rate) {
             $h = (float) $employee->hourly_rate;
-            $premium = $secondVisitRate ?? $h;
-            $basePay = ($normalRateMinutesWorked / 60) * $h;
-            $afterPay = ($premiumRateMinutesWorked / 60) * $premium;
-            $calculatedSalary = max(0, round($basePay + $afterPay, 2));
+            $allMinutes = $normalRateMinutesWorked + $premiumRateMinutesWorked;
+            $calculatedSalary = max(0, round(($allMinutes / 60) * $h, 2));
         }
 
         $isCurrentMonth = ($year === (int) date('Y')) && ($month === (int) date('n'));
@@ -181,8 +181,8 @@ class MonthlySummaryService
         $summary->early_leave_count = $earlyLeaveCount;
         $summary->late_total_minutes = $lateTotalMinutes;
         $summary->overtime_total_minutes = $overtimeTotalMinutes;
-        $summary->second_visit_minutes = $premiumRateMinutesWorked;
-        $summary->second_visit_salary = $secondVisitRate !== null ? max(0, round(($premiumRateMinutesWorked / 60) * $secondVisitRate, 2)) : null;
+        $summary->second_visit_minutes = 0;
+        $summary->second_visit_salary = null;
         $summary->calculated_salary = $calculatedSalary;
         $summary->save();
         return $summary;

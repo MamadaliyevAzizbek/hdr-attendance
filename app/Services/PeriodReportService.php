@@ -34,6 +34,8 @@ class PeriodReportService
 
     public function totalsForPeriod(Carbon $dateFrom, Carbon $dateTo, ?int $employeeId = null): array
     {
+        app(AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         return $this->buildPeriodTotals(
             $this->buildDailyAttendance($dateFrom, $dateTo, $employeeId)
         );
@@ -102,6 +104,8 @@ class PeriodReportService
         if ($employeeId) {
             $logsQuery->where('employee_id', $employeeId);
         }
+        app(AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $logs = $logsQuery->get(['employee_id', 'event_time', 'event_type']);
 
         $employeeIds = $logs->pluck('employee_id')->unique()->values();
@@ -160,8 +164,10 @@ class PeriodReportService
                     $lateMinutes = AttendanceLate::lateMinutesAfterWorkStart($entryTime, $workStart, $employee);
                 }
                 $grace = AttendanceLate::graceMinutes($employee);
-                // Chiqmagan sessiya: hozirgi vaqt bo‘yicha hisob (kechirim / qimmat stavka).
                 $effectiveExit = $exitTime ?? Carbon::now($entryTime->getTimezone());
+                if ($exitTime === null && $entryTime->lt($workEnd) && $effectiveExit->gt($workEnd)) {
+                    $effectiveExit = $workEnd->copy();
+                }
                 $overtimeMinutes = 0;
                 if (! $isSecondOrLaterVisit && ! $isAfterSchedule) {
                     $overtimeMinutes = AttendanceLate::overtimeMinutesAfterWorkEnd($effectiveExit, $workEnd, $employee);
@@ -183,13 +189,10 @@ class PeriodReportService
                     );
                     $workedMinutes = $split['base_minutes'] + $split['after_end_minutes'];
                     if ($employee->pay_type === 'hourly' && $employee->hourly_rate) {
-                        $secondRate = $employee->second_visit_hourly_rate
-                            ? (float) $employee->second_visit_hourly_rate
-                            : null;
                         $rowSalary = AttendancePayableTime::hourlyRowSalaryFromSplit(
                             $split,
                             (float) $employee->hourly_rate,
-                            $secondRate,
+                            null,
                             $grace
                         );
                     }

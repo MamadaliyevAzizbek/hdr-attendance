@@ -40,7 +40,6 @@ class EmployeeController extends Controller
     {
         $request->merge([
             'hourly_rate' => $request->filled('hourly_rate') ? str_replace(' ', '', (string) $request->hourly_rate) : null,
-            'second_visit_hourly_rate' => $request->filled('second_visit_hourly_rate') ? str_replace(' ', '', (string) $request->second_visit_hourly_rate) : null,
         ]);
         $valid = $request->validate([
             'full_name'         => 'required|string|max:255',
@@ -49,7 +48,6 @@ class EmployeeController extends Controller
             'position'         => 'nullable|string|max:255',
             'pay_type'         => 'required|in:monthly,daily,weekly,hourly',
             'hourly_rate'      => 'nullable|numeric|min:0',
-            'second_visit_hourly_rate' => 'nullable|numeric|min:0',
             'work_schedule_id' => 'required|exists:work_schedules,id',
             'is_active'        => 'boolean',
         ]);
@@ -58,7 +56,7 @@ class EmployeeController extends Controller
         $valid['card_no'] = filled($valid['card_no'] ?? null) ? $valid['card_no'] : null;
         $valid['department'] = filled($valid['department'] ?? null) ? $valid['department'] : null;
         $valid['position'] = filled($valid['position'] ?? null) ? $valid['position'] : null;
-        $valid['second_visit_hourly_rate'] = $request->second_visit_hourly_rate !== null && $request->second_visit_hourly_rate !== '' ? $request->second_visit_hourly_rate : null;
+        $valid['second_visit_hourly_rate'] = null;
         $valid['employee_code'] = Employee::generateUniqueCode();
 
         $faceEmbedding = $this->parseFaceDescriptorFromRequest($request);
@@ -154,7 +152,6 @@ class EmployeeController extends Controller
     {
         $request->merge([
             'hourly_rate' => $request->filled('hourly_rate') ? str_replace(' ', '', (string) $request->hourly_rate) : null,
-            'second_visit_hourly_rate' => $request->filled('second_visit_hourly_rate') ? str_replace(' ', '', (string) $request->second_visit_hourly_rate) : null,
         ]);
         $valid = $request->validate([
             'full_name'         => 'required|string|max:255',
@@ -163,13 +160,12 @@ class EmployeeController extends Controller
             'position'         => 'nullable|string|max:255',
             'pay_type'         => 'required|in:monthly,daily,weekly,hourly',
             'hourly_rate'      => 'nullable|numeric|min:0',
-            'second_visit_hourly_rate' => 'nullable|numeric|min:0',
             'work_schedule_id' => 'nullable|exists:work_schedules,id',
             'is_active'        => 'boolean',
         ]);
         $valid['is_active'] = $request->boolean('is_active', true);
         $valid['work_schedule_id'] = $request->work_schedule_id ?: null;
-        $valid['second_visit_hourly_rate'] = $request->second_visit_hourly_rate !== null && $request->second_visit_hourly_rate !== '' ? $request->second_visit_hourly_rate : null;
+        $valid['second_visit_hourly_rate'] = null;
         // employee_code foydalanuvchi tomonidan o‘zgartirilmaydi
 
         if ($request->filled('face_descriptor_json')) {

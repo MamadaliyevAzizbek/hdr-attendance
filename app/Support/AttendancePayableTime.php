@@ -7,8 +7,7 @@ use Carbon\Carbon;
 class AttendancePayableTime
 {
     /**
-     * Ish tugagach shu miqdordagi (tushlik chiqarilgan) daqiqagacha qimmat stavka qo‘llanmaydi;
-     * undan oshsa tugashdan keyingi butun segment qimmat stavkada (shu jumladan bu 10 daqiqa).
+     * Ish tugagach grace ichidagi qo'shimcha daqiqalar oddiy stavkada qoladi.
      */
     public const AFTER_WORK_END_GRACE_MINUTES_FOR_PREMIUM = 10;
 
@@ -122,7 +121,7 @@ class AttendancePayableTime
     }
 
     /**
-     * Soatbay sessiya summasi (oddiy stavka + qimmat stavka).
+     * Soatbay sessiya summasi — barcha daqiqalar oddiy stavkada.
      *
      * @param array{base_minutes: int, after_end_minutes: int} $split
      */
@@ -133,10 +132,10 @@ class AttendancePayableTime
         ?int $graceMinutes = null
     ): float {
         $buckets = self::salaryRateBucketsFromSplit($split, $graceMinutes);
-        $premium = $secondVisitHourlyRate ?? $hourlyRate;
+        // Qimmat stavka hozircha ishlatilmaydi — barcha daqiqalar oddiy soatbayda.
+        $minutes = $buckets['normal_rate_minutes'] + $buckets['premium_rate_minutes'];
 
-        return ($buckets['normal_rate_minutes'] / 60.0) * $hourlyRate
-            + ($buckets['premium_rate_minutes'] / 60.0) * $premium;
+        return ($minutes / 60.0) * $hourlyRate;
     }
 
     /** Kunlik standart ish vaqtidan (ish tugash – ish boshlash) abed daqiqalarini ayiramiz */

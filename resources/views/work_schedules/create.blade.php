@@ -34,7 +34,7 @@
         <div class="form-group">
             <label>Kechikish kechirimi (daqiqa) *</label>
             <input type="number" name="late_grace_minutes" value="{{ old('late_grace_minutes', 10) }}" min="0" max="120" required>
-            <p style="color: var(--muted); font-size: 0.85rem; margin-top: 8px;">Masalan 10: kirishda 08:00–08:10 oralig‘i 08:00 deb yoziladi; chiqishda 18:00–18:10 oralig‘i 18:00 deb yoziladi (qo‘shimcha ish yo‘q). 18:11 dan boshlab chiqish haqiqiy vaqtda qoladi va ish tugashidan keyingi butun vaqt (shu jumladan dastlabki 10 daqiqa) qimmat stavkada hisoblanadi. Chiqmagan hodim uchun ham shu qoida amal qiladi.</p>
+            <p style="color: var(--muted); font-size: 0.85rem; margin-top: 8px;">Masalan 10: kirishda 08:00–08:10 oralig‘i 08:00 deb yoziladi. Ish vaqti tugashi bilan ochiq qolgan hodimlar avtomatik chiqdi qilinadi (chiqish vaqti = ish tugashi).</p>
             @error('late_grace_minutes')<div style="color: var(--danger); font-size: 0.85rem;">{{ $message }}</div>@enderror
         </div>
         <div class="form-group">

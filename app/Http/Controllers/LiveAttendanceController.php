@@ -23,6 +23,8 @@ class LiveAttendanceController extends Controller
      */
     public function data(Request $request)
     {
+        app(\App\Services\AutoExitAtWorkEndService::class)->closeDueOpenSessions();
+
         $today = Carbon::today();
 
         // Bugun kirgan, lekin hali chiqmaganlar = hozir ishda

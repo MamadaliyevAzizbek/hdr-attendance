@@ -22,6 +22,8 @@ class ManualAttendanceService
             return ['ok' => false, 'message' => 'Chiqish vaqti kirishdan keyin bo\'lishi kerak.'];
         }
 
+        app(AutoExitAtWorkEndService::class)->closeEmployeeIfDue($employee);
+
         $last = AttendanceLog::query()
             ->where('employee_id', $employee->id)
             ->orderByDesc('event_time')
@@ -65,6 +67,8 @@ class ManualAttendanceService
      */
     public function recordExitOnly(Employee $employee, Carbon $exitAt): array
     {
+        app(AutoExitAtWorkEndService::class)->closeEmployeeIfDue($employee);
+
         $last = AttendanceLog::query()
             ->where('employee_id', $employee->id)
             ->orderByDesc('event_time')
