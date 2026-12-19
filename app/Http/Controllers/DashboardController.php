@@ -127,7 +127,8 @@ class DashboardController extends Controller
                 $sessions[] = $current;
             }
 
-            foreach ($sessions as $idx => $session) {
+            $visitIndexByDay = [];
+            foreach ($sessions as $session) {
                 $entryTime = $session['entry_time'] instanceof \Carbon\Carbon ? $session['entry_time'] : Carbon::parse($session['entry_time']);
                 $exitTime = $session['exit_time']
                     ? ($session['exit_time'] instanceof \Carbon\Carbon ? $session['exit_time'] : Carbon::parse($session['exit_time']))
@@ -139,6 +140,10 @@ class DashboardController extends Controller
                 if (!$relevantToday) {
                     continue;
                 }
+
+                $dayKey = $entryTime->format('Y-m-d');
+                $visitIndexByDay[$dayKey] = ($visitIndexByDay[$dayKey] ?? 0) + 1;
+                $visitIndex = $visitIndexByDay[$dayKey];
 
                 $dayRef = $entryTime->copy()->startOfDay();
                 $workStart = $this->parseWorkTime($employee->work_start_time, $dayRef, '08:00:00');
@@ -152,12 +157,12 @@ class DashboardController extends Controller
                 // Kechikish va qo'shimcha ish: faqat birinchi sessiya, ish tugashidan oldin kirgan bo'lsa.
                 // Keyingi kirishlar yoki ish tugashidan keyin kirish — jarimalar va qimmat narx alohida qoida bo'yicha.
                 $isAfterSchedule = $entryTime->gte($workEnd);
-                $isSecondOrLaterVisit = $idx >= 1;
+                $isSecondOrLaterVisit = $visitIndex >= 2;
                 $lateMinutes = 0;
                 if (!$isSecondOrLaterVisit && !$isAfterSchedule && $entryTime->gt($workStart)) {
                     $lateMinutes = AttendanceLate::lateMinutesAfterWorkStart($entryTime, $workStart, $employee);
                 }
-                if ($idx === 0 && $lateMinutes > 0 && $entryTime->isSameDay($today)) {
+                if ($visitIndex === 1 && $lateMinutes > 0 && $entryTime->isSameDay($today)) {
                     $lateEmployeeIds[(int) $employeeId] = true;
                 }
 
@@ -231,7 +236,7 @@ class DashboardController extends Controller
 
                 $rows[] = [
                     'employee' => $employee,
-                    'visit_index' => $idx + 1, // 1-bor, 2-bor, ...
+                    'visit_index' => $visitIndex, // 1-bor, 2-bor, ...
                     'entry_time' => $entryTime,
                     'exit_time' => $exitTime,
                     'late_minutes' => $lateMinutes,
@@ -273,14 +278,22 @@ class DashboardController extends Controller
     }
 
     /**
-     * Bugungi jadval uchun hodim loglari: ochiq sessiya bo'lsa oxirgi kirishdan boshlab;
-     * aks holda bugun; agar bugungi birinchi yozuv chiqish bo'lsa — oldingi kirish qo'shiladi.
+     * Bugungi jadval uchun hodim loglari: bugungi barcha kirish/chiqishlar.
+     * Kechadan ochiq kirish bo'lsa — shu kirishdan boshlab; bugungi birinchi yozuv chiqish bo'lsa — oldingi kirish qo'shiladi.
      *
      * @param  \App\Models\AttendanceLog|null  $lastLogForEmployee  oxirgi davomat yozuvi
      */
     protected function logsForEmployeeDashboardDay(int $employeeId, Carbon $today, $lastLogForEmployee): Collection
     {
-        if ($lastLogForEmployee && $lastLogForEmployee->event_type === 'entry') {
+        $start = $today->copy()->startOfDay();
+        $end = $today->copy()->endOfDay();
+
+        // Ochiq sessiya kechadan qolgan bo'lsa — faqat shu ochiq kirish (bugungi yozuvlar hali yo'q).
+        // Bugun ochiq kirish bo'lsa ham oldingi 1-bor/2-bor sessiyalar ko'rinishi kerak.
+        if ($lastLogForEmployee
+            && $lastLogForEmployee->event_type === 'entry'
+            && $lastLogForEmployee->event_time->lt($start)
+        ) {
             return AttendanceLog::query()
                 ->where('employee_id', $employeeId)
                 ->where('event_time', '>=', $lastLogForEmployee->event_time)
@@ -290,8 +303,6 @@ class DashboardController extends Controller
                 ->get(['employee_id', 'event_time', 'event_type']);
         }
 
-        $start = $today->copy()->startOfDay();
-        $end = $today->copy()->endOfDay();
         $empLogs = AttendanceLog::query()
             ->where('employee_id', $employeeId)
             ->whereBetween('event_time', [$start, $end])
