@@ -196,6 +196,14 @@ class PeriodReportService
                             $grace
                         );
                     }
+                    $extra = app(ExtraPayService::class)->findByEntry((int) $employee->id, $entryTime);
+                    if ($extra) {
+                        $workedMinutes = (int) $extra->worked_minutes;
+                        if ($exitTime === null && $effectiveExit->gt($entryTime)) {
+                            $workedMinutes = max(0, (int) $entryTime->diffInMinutes($effectiveExit, false));
+                        }
+                        $rowSalary = (float) (app(ExtraPayService::class)->salaryContribution($extra) ?? 0);
+                    }
                 }
 
                 $rows[] = [

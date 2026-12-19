@@ -114,7 +114,10 @@ class ManualAttendanceService
     protected function persistExit(Employee $employee, Carbon $eventTime): array
     {
         $scannedAt = $eventTime->copy();
-        $storedTime = AttendanceLate::storedExitTime($employee, $eventTime);
+        $openExtra = app(ExtraPayService::class)->openFor($employee);
+        $storedTime = $openExtra
+            ? $eventTime->copy()
+            : AttendanceLate::storedExitTime($employee, $eventTime);
         $raw = [
             'source' => 'manual',
             'scanned_at' => $scannedAt->toIso8601String(),
@@ -128,6 +131,13 @@ class ManualAttendanceService
             'raw_data' => json_encode($raw, JSON_UNESCAPED_UNICODE),
         ]);
 
-        return ['ok' => true, 'message' => 'Chiqish qayd etildi.'];
+        $closed = app(ExtraPayService::class)->closeIfOpen($employee, $storedTime);
+        $result = ['ok' => true, 'message' => 'Chiqish qayd etildi.'];
+        if ($closed) {
+            $result['extra_pay'] = app(ExtraPayService::class)->payload($closed);
+            $result['message'] = 'Qo‘shimcha haq chiqishi yozildi.';
+        }
+
+        return $result;
     }
 }

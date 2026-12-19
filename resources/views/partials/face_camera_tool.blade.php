@@ -53,11 +53,18 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         {{ $btnLabel }}
     </button>
-    @if(!empty($withManualLink))
-        <div style="text-align:center; margin-top: 12px;">
-            <button type="button" class="btn btn-linkish" data-face-open-manual style="min-height: 36px;">
-                Qo‘lda davomat
-            </button>
+    @if(!empty($withManualLink) || !empty($withExtraPay))
+        <div style="text-align:center; margin-top: 12px; display:flex; flex-direction:column; gap:6px; align-items:center;">
+            @if(!empty($withExtraPay))
+                <button type="button" class="btn btn-secondary" data-extra-pay-open style="min-height: 44px; min-width: 220px; font-weight: 700;">
+                    Qo‘shimcha haq
+                </button>
+            @endif
+            @if(!empty($withManualLink))
+                <button type="button" class="btn btn-linkish" data-face-open-manual style="min-height: 36px;">
+                    Qo‘lda davomat
+                </button>
+            @endif
         </div>
     @endif
 
@@ -640,7 +647,12 @@
                     return null;
                 })
                 .then(function(data) {
-                    if (data && data.ok) closeModal();
+                    if (data && data.ok) {
+                        closeModal();
+                        if (data.extra_pay && window.HdrExtraPay && typeof window.HdrExtraPay.showSettlement === 'function') {
+                            window.HdrExtraPay.showSettlement(data.extra_pay);
+                        }
+                    }
                 })
                 .catch(function() {
                     setProg(progressEl, 'Tarmoq xatosi.', true);

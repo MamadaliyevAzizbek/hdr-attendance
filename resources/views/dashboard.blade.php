@@ -21,6 +21,14 @@
     'intro' => '«Davomat qilish» — to‘liq ekranda kamera ochiladi, «Suratga olish» dan keyin yuz taniladi, so‘ngra «Kirish» yoki «Chiqish». Yuz bazada: ' . (int) ($employeesWithFace ?? 0) . ' ta hodim.',
     'attendanceTbodyRefreshUrl' => route('dashboard.attendance.tbody'),
     'withManualLink' => true,
+    'withExtraPay' => true,
+])
+
+@include('partials.extra_pay_modal', [
+    'eligibleUrl' => route('attendance.extra-pay.eligible'),
+    'startUrl' => route('attendance.extra-pay.start'),
+    'settleUrlTemplate' => url('attendance/extra-pay/__ID__/settle'),
+    'attendanceTbodyRefreshUrl' => route('dashboard.attendance.tbody'),
 ])
 
 <div class="stats-row" style="margin-bottom: 22px;">

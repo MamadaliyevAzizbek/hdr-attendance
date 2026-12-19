@@ -52,6 +52,11 @@ class ManualAttendanceController extends Controller
             return response()->json(['ok' => false, 'message' => $result['message']]);
         }
 
-        return response()->json(['ok' => true, 'message' => $result['message']]);
+        $payload = ['ok' => true, 'message' => $result['message']];
+        if (! empty($result['extra_pay'])) {
+            $payload['extra_pay'] = $result['extra_pay'];
+        }
+
+        return response()->json($payload);
     }
 }

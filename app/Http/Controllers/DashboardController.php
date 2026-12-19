@@ -196,6 +196,14 @@ class DashboardController extends Controller
                     $h = (float) $employee->hourly_rate;
                     $rowSalary = AttendancePayableTime::hourlyRowSalaryFromSplit($split, $h, null, $grace);
                 }
+                $extraPay = app(\App\Services\ExtraPayService::class);
+                $extraSession = $extraPay->findByEntry((int) $employee->id, $entryTime);
+                if ($extraSession) {
+                    $workedMinutes = $exitTime
+                        ? (int) $extraSession->worked_minutes
+                        : max(0, (int) $entryTime->diffInMinutes($effectiveExit, false));
+                    $rowSalary = (float) ($extraPay->salaryContribution($extraSession) ?? 0);
+                }
 
                 $sessionSummary = AttendanceSessionSummary::where('employee_id', $employee->id)
                     ->where('entry_time', $entryTime->format('Y-m-d H:i:s'))
@@ -212,6 +220,10 @@ class DashboardController extends Controller
                                 : 0.0;
                         } else {
                             $rowSalary = (float) $sessionSummary->row_salary;
+                        }
+                        if ($extraSession) {
+                            $workedMinutes = (int) $extraSession->worked_minutes;
+                            $rowSalary = (float) ($extraPay->salaryContribution($extraSession) ?? 0);
                         }
                         if ((int) $sessionSummary->worked_minutes !== $workedMinutes
                             || abs((float) $sessionSummary->row_salary - $rowSalary) > 0.009) {
@@ -442,12 +454,17 @@ class DashboardController extends Controller
                 }
 
                 $h = (float) $employee->hourly_rate;
-                $total += AttendancePayableTime::hourlyRowSalaryFromSplit(
-                    $split,
-                    $h,
-                    null,
-                    AttendanceLate::graceMinutes($employee)
-                );
+                $extraSession = app(\App\Services\ExtraPayService::class)->findByEntry((int) $employee->id, $entryTime);
+                if ($extraSession) {
+                    $total += (float) (app(\App\Services\ExtraPayService::class)->salaryContribution($extraSession) ?? 0);
+                } else {
+                    $total += AttendancePayableTime::hourlyRowSalaryFromSplit(
+                        $split,
+                        $h,
+                        null,
+                        AttendanceLate::graceMinutes($employee)
+                    );
+                }
             }
         }
 

@@ -96,7 +96,7 @@ class FaceAttendanceController extends Controller
         /** @var Employee $emp */
         $emp = $result['employee'];
 
-        return response()->json([
+        $payload = [
             'ok' => true,
             'message' => $result['message'],
             'event_type' => $result['event_type'],
@@ -104,7 +104,12 @@ class FaceAttendanceController extends Controller
                 'id' => $emp->id,
                 'full_name' => $emp->full_name,
             ],
-        ]);
+        ];
+        if (! empty($result['extra_pay'])) {
+            $payload['extra_pay'] = $result['extra_pay'];
+        }
+
+        return response()->json($payload);
     }
 
     public function storeEmployeeFace(Request $request, Employee $employee): JsonResponse

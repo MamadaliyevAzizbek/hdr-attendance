@@ -4,6 +4,7 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\ExtraPayController;
 use App\Http\Controllers\FaceAttendanceController;
 use App\Http\Controllers\LiveAttendanceController;
 use App\Http\Controllers\ManualAttendanceController;
@@ -43,6 +44,9 @@ Route::middleware('auth')->group(function () {
     Route::post('attendance/face/identify', [FaceAttendanceController::class, 'identify'])->name('attendance.face.identify');
     Route::post('attendance/face/record', [FaceAttendanceController::class, 'record'])->name('attendance.face.record');
     Route::post('attendance/manual', [ManualAttendanceController::class, 'store'])->name('attendance.manual.store');
+    Route::get('attendance/extra-pay/eligible', [ExtraPayController::class, 'eligible'])->name('attendance.extra-pay.eligible');
+    Route::post('attendance/extra-pay/start', [ExtraPayController::class, 'start'])->name('attendance.extra-pay.start');
+    Route::post('attendance/extra-pay/{extraPaySession}/settle', [ExtraPayController::class, 'settle'])->name('attendance.extra-pay.settle');
 
     Route::get('reports/monthly', [MonthlyReportController::class, 'index'])->name('reports.monthly');
     Route::post('reports/monthly/recalculate', [MonthlyReportController::class, 'recalculate'])->name('reports.monthly.recalculate');

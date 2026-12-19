@@ -331,6 +331,9 @@
                         setStatus(statusEl, data.message || 'Saqlandi.', false);
                         return refreshAttendanceTbody(tbodyUrl, tbodySel).then(function() {
                             closeModal();
+                            if (data.extra_pay && window.HdrExtraPay && typeof window.HdrExtraPay.showSettlement === 'function') {
+                                window.HdrExtraPay.showSettlement(data.extra_pay);
+                            }
                         });
                     }
                     var msg = data.message || firstValidationMessage(data.errors) || (res.status === 422 ? 'Ma’lumotlar noto‘g‘ri.' : 'Xatolik yuz berdi.');

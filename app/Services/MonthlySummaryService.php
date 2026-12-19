@@ -35,6 +35,8 @@ class MonthlySummaryService
         $totalMinutesWorked = 0;
         $normalRateMinutesWorked = 0;
         $premiumRateMinutesWorked = 0;
+        $extraMonthlySalary = 0.0;
+        $extraPay = app(ExtraPayService::class);
         $lateCount = 0;
         $earlyLeaveCount = 0;
         $lateTotalMinutes = 0;
@@ -96,7 +98,14 @@ class MonthlySummaryService
             // Maosh: barcha ishlagan daqiqalar oddiy soatbay stavkada.
             $split = AttendancePayableTime::splitPayableByWorkEnd($in, $out, $dayWorkEnd, $lunchStart, $lunchEnd);
             $workedMinutes = $split['base_minutes'] + $split['after_end_minutes'];
-            $totalMinutesWorked += $workedMinutes;
+            $extraSession = $extraPay->findByEntry((int) $employee->id, $in instanceof Carbon ? $in : Carbon::parse($in));
+            if ($extraSession) {
+                $workedMinutes = (int) $extraSession->worked_minutes;
+                $extraMonthlySalary += (float) ($extraPay->salaryContribution($extraSession) ?? 0);
+                $totalMinutesWorked += $workedMinutes;
+            } else {
+                $totalMinutesWorked += $workedMinutes;
+            }
 
             $dayKey = $in->format('Y-m-d');
             $visitIndexByDay[$dayKey] = ($visitIndexByDay[$dayKey] ?? 0) + 1;
@@ -104,9 +113,11 @@ class MonthlySummaryService
             $isAfterShiftEnd = $in->gte($dayWorkEnd);
             $isSecondOrLaterVisit = $visitIndex >= 2;
             $skipSessionPenalties = $isSecondOrLaterVisit || $isAfterShiftEnd;
-            $buckets = AttendancePayableTime::salaryRateBucketsFromSplit($split);
-            $normalRateMinutesWorked += $buckets['normal_rate_minutes'];
-            $premiumRateMinutesWorked += $buckets['premium_rate_minutes'];
+            if (! $extraSession) {
+                $buckets = AttendancePayableTime::salaryRateBucketsFromSplit($split);
+                $normalRateMinutesWorked += $buckets['normal_rate_minutes'];
+                $premiumRateMinutesWorked += $buckets['premium_rate_minutes'];
+            }
 
             // Jarimalar: faqat birinchi kirish–chiqish sessiyasi, ish vaqti ichida
             if (!$skipSessionPenalties && $out->lt($dayWorkEnd)) {
@@ -135,7 +146,9 @@ class MonthlySummaryService
         if ($employee->pay_type === 'hourly' && $employee->hourly_rate) {
             $h = (float) $employee->hourly_rate;
             $allMinutes = $normalRateMinutesWorked + $premiumRateMinutesWorked;
-            $calculatedSalary = max(0, round(($allMinutes / 60) * $h, 2));
+            $calculatedSalary = max(0, round(($allMinutes / 60) * $h + $extraMonthlySalary, 2));
+        } elseif ($extraMonthlySalary > 0) {
+            $calculatedSalary = round($extraMonthlySalary, 2);
         }
 
         $isCurrentMonth = ($year === (int) date('Y')) && ($month === (int) date('n'));
@@ -252,6 +265,11 @@ class MonthlySummaryService
                     $secondVisitRate,
                     AttendanceLate::graceMinutes($employee)
                 );
+            }
+            $extraSession = app(ExtraPayService::class)->findByEntry((int) $employee->id, $in);
+            if ($extraSession) {
+                $workedMinutes = (int) $extraSession->worked_minutes;
+                $rowSalary = (float) (app(ExtraPayService::class)->salaryContribution($extraSession) ?? 0);
             }
 
             AttendanceSessionSummary::updateOrCreate(

@@ -109,9 +109,11 @@ class FaceAttendanceService
         }
 
         $scannedAt = $eventTime->copy();
+        $extraPay = app(ExtraPayService::class);
+        $openExtra = $eventType === 'exit' ? $extraPay->openFor($employee) : null;
         $storedTime = $eventType === 'entry'
             ? AttendanceLate::storedEntryTime($employee, $eventTime)
-            : AttendanceLate::storedExitTime($employee, $eventTime);
+            : ($openExtra ? $eventTime->copy() : AttendanceLate::storedExitTime($employee, $eventTime));
 
         $raw = [
             'source' => 'face_camera',
@@ -146,13 +148,22 @@ class FaceAttendanceService
         $log->save();
 
         $label = $eventType === 'entry' ? 'kirish' : 'chiqish';
-
-        return [
+        $result = [
             'ok' => true,
             'message' => 'Qayd etildi: ' . $label,
             'event_type' => $eventType,
             'employee' => $employee,
         ];
+
+        if ($eventType === 'exit') {
+            $closed = $extraPay->closeIfOpen($employee, $storedTime);
+            if ($closed) {
+                $result['extra_pay'] = $extraPay->payload($closed);
+                $result['message'] = 'Qo‘shimcha haq chiqishi yozildi.';
+            }
+        }
+
+        return $result;
     }
 
     private function actualScanTimeFromLog(AttendanceLog $log): Carbon
